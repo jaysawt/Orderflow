@@ -264,4 +264,72 @@ def import_order(
     
     msg = decode_orders_excel(file, db)
     return RedirectResponse(url=f"/orders?import_error={msg}", status_code=303)
-        
+
+@router.get('/api/duplicate-orders')
+def get_duplicate_orders(
+    db: Session = Depends(get_db),
+    user: models.User = Depends(get_current_user),
+    client_id: Optional[int] = Query(None),
+    grand_total: Optional[float] = Query(None),
+    exclude_order_id: Optional[int] = Query(None)
+):
+    from sqlalchemy import func
+
+    query = db.query(models.Order).join(models.Client)
+
+    if exclude_order_id:
+        query = query.filter(models.Order.id != exclude_order_id)
+
+    if client_id and grand_total is not None and grand_total > 0:
+        duplicate_orders = (
+            query.filter(
+                models.Order.client_id == client_id,
+                models.Order.grand_total == grand_total
+            )
+            .order_by(models.Order.id.desc())
+            .all()
+        )
+    elif client_id:
+        dup_subquery = (
+            db.query(models.Order.grand_total)
+            .filter(models.Order.client_id == client_id)
+            .group_by(models.Order.grand_total)
+            .having(func.count(models.Order.id) > 1)
+            .subquery()
+        )
+        duplicate_orders = (
+            query.filter(models.Order.client_id == client_id)
+            .join(dup_subquery, models.Order.grand_total == dup_subquery.c.grand_total)
+            .order_by(models.Order.grand_total.asc(), models.Order.id.desc())
+            .all()
+        )
+    else:
+        dup_subquery = (
+            db.query(models.Order.client_id, models.Order.grand_total)
+            .group_by(models.Order.client_id, models.Order.grand_total)
+            .having(func.count(models.Order.id) > 1)
+            .subquery()
+        )
+        duplicate_orders = (
+            query.join(
+                dup_subquery,
+                (models.Order.client_id == dup_subquery.c.client_id) & 
+                (models.Order.grand_total == dup_subquery.c.grand_total)
+            )
+            .order_by(models.Order.client_id.asc(), models.Order.grand_total.asc(), models.Order.id.desc())
+            .all()
+        )
+
+    results = []
+    for o in duplicate_orders:
+        results.append({
+            "id": o.id,
+            "order_name": o.order_name,
+            "client_name": o.client.outlet_name if o.client else "N/A",
+            "grand_total": float(o.grand_total) if o.grand_total else 0.0,
+            "status": "Delivered" if o.status == 1 else "Pending",
+            "status_code": o.status,
+            "created_at": o.created_at.strftime('%d %b %Y %H:%M') if o.created_at else ""
+        })
+
+    return {"duplicates": results, "count": len(results)}

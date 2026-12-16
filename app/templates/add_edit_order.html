@@ -222,6 +222,9 @@
             <a href="/orders" class="btn btn-secondary-action px-3">
                 Cancel
             </a>
+            <button type="button" class="btn btn-secondary-action" data-bs-toggle="modal" data-bs-target="#duplicateOrdersModal" onclick="fetchDuplicateOrders();">
+                <img src="{{ url_for('static', path='/icons/refresh.svg') }}" alt="Refresh" class="btn-icon-svg"> Check order duplicates
+            </button>
         </div>
     </div>
 </form>
@@ -458,5 +461,143 @@ document.addEventListener('DOMContentLoaded', function() {
     checkOutletState();
     calculateGrandTotal();
 });
+
+function fetchDuplicateOrders() {
+    const loader = document.getElementById('duplicateLoader');
+    const results = document.getElementById('duplicateResults');
+    const tableBody = document.getElementById('duplicateTableBody');
+    const alertBox = document.getElementById('duplicateAlert');
+    const alertMsg = document.getElementById('duplicateMessage');
+    const tableContainer = document.querySelector('#duplicateResults .table-responsive');
+
+    const clientIdInput = document.getElementById('client_id');
+    const grandTotalInput = document.getElementById('grand_total');
+    const orderIdInput = document.querySelector('input[name="order_id"]');
+
+    const clientId = clientIdInput ? clientIdInput.value : '';
+    const grandTotal = grandTotalInput ? grandTotalInput.value : '';
+    const orderId = orderIdInput ? orderIdInput.value : '';
+
+    loader.style.display = 'block';
+    results.style.display = 'none';
+
+    let apiUrl = '/api/duplicate-orders';
+    const params = new URLSearchParams();
+    if (clientId) params.set('client_id', clientId);
+    if (grandTotal && parseFloat(grandTotal) > 0) params.set('grand_total', grandTotal);
+    if (orderId) params.set('exclude_order_id', orderId);
+    if (params.toString()) apiUrl += '?' + params.toString();
+
+    fetch(apiUrl)
+        .then(response => response.json())
+        .then(data => {
+            loader.style.display = 'none';
+            results.style.display = 'block';
+            tableBody.innerHTML = '';
+
+            if (data.count === 0) {
+                alertBox.className = 'alert alert-success d-flex align-items-center gap-2 mb-0';
+                alertMsg.textContent = 'No duplicate orders found! All orders are unique.';
+                tableContainer.style.display = 'none';
+            } else {
+                alertBox.className = 'alert alert-warning d-flex align-items-center gap-2 mb-3';
+                if (clientId && grandTotal && parseFloat(grandTotal) > 0) {
+                    alertMsg.textContent = `Found ${data.count} existing order(s) matching this Client and Grand Total (₹${parseFloat(grandTotal).toFixed(2)}).`;
+                } else if (clientId) {
+                    alertMsg.textContent = `Found ${data.count} duplicate order(s) for the selected client.`;
+                } else {
+                    alertMsg.textContent = `Found ${data.count} potential duplicate order(s) with matching Client & Grand Total.`;
+                }
+                tableContainer.style.display = 'block';
+
+                data.duplicates.forEach(order => {
+                    const tr = document.createElement('tr');
+                    const statusBadge = order.status_code === 1 
+                        ? '<span class="badge-status badge-supplied">Delivered</span>'
+                        : '<span class="badge-status badge-cancelled">Pending</span>';
+
+                    tr.innerHTML = `
+                        <td class="fw-bold text-warning">${escapeHtml(order.order_name)}</td>
+                        <td>${escapeHtml(order.client_name)}</td>
+                        <td>₹${order.grand_total.toFixed(2)}</td>
+                        <td>${statusBadge}</td>
+                        <td>${escapeHtml(order.created_at)}</td>
+                        <td class="text-end">
+                            <a href="/add-edit-order?order_id=${order.id}" class="btn-action-icon me-1" title="Edit Order" target="_blank">
+                                <img src="/static/icons/edit.svg" alt="Edit" class="action-icon-svg">
+                            </a>
+                            <form action="/delete-order" method="post" style="display:inline;" onsubmit="return confirm('Are you sure you want to delete ${escapeHtml(order.order_name)}?');">
+                                <input type="hidden" name="order_id" value="${order.id}">
+                                <button type="submit" class="btn-action-icon btn-action-delete" title="Delete Order" style="border:none; background:none; padding:0;">
+                                    <img src="/static/icons/trash.svg" alt="Delete" class="action-icon-svg">
+                                </button>
+                            </form>
+                        </td>
+                    `;
+                    tableBody.appendChild(tr);
+                });
+            }
+        })
+        .catch(err => {
+            loader.style.display = 'none';
+            results.style.display = 'block';
+            alertBox.className = 'alert alert-danger mb-0';
+            alertMsg.textContent = 'Failed to check duplicate orders. Please try again.';
+            tableContainer.style.display = 'none';
+        });
+}
+
+function escapeHtml(str) {
+    if (!str) return '';
+    return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
 </script>
+
+<!-- Duplicate Orders Modal -->
+<div class="modal fade" id="duplicateOrdersModal" tabindex="-1" aria-labelledby="duplicateOrdersModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="duplicateOrdersModalLabel">
+                    <img src="{{ url_for('static', path='/icons/refresh.svg') }}" alt="Icon" class="btn-icon-svg me-1">
+                    Duplicate Orders Check
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div id="duplicateLoader" class="text-center py-4">
+                    <div class="spinner-border text-warning" role="status">
+                        <span class="visually-hidden">Loading...</span>
+                    </div>
+                    <p class="mt-2 text-muted mb-0">Checking for duplicate orders...</p>
+                </div>
+
+                <div id="duplicateResults" style="display: none;">
+                    <div id="duplicateAlert" class="alert alert-warning d-flex align-items-center gap-2 mb-3" role="alert">
+                        <span id="duplicateMessage">Found potential duplicate orders.</span>
+                    </div>
+                    <div class="table-responsive" style="max-height: 350px; overflow-y: auto;">
+                        <table class="table table-erp mb-0">
+                            <thead>
+                                <tr>
+                                    <th>Order Number</th>
+                                    <th>Client</th>
+                                    <th>Grand Total</th>
+                                    <th>Status</th>
+                                    <th>Date</th>
+                                    <th class="text-end">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody id="duplicateTableBody">
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary-action" data-bs-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
 {% endblock %}

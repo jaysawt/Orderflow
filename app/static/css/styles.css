@@ -603,3 +603,44 @@ body {
     text-align: center;
     margin-bottom: 0px;
 }
+
+/* Modal ERP Dark Theme Override */
+.modal-content {
+    background-color: var(--bg-card);
+    border: 1px solid var(--border-card);
+    color: var(--text-primary);
+    border-radius: 10px;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+}
+
+.modal-header {
+    border-bottom: 1px solid var(--border-card);
+    padding: 1rem 1.25rem;
+}
+
+.modal-header .modal-title {
+    color: var(--accent-amber);
+    font-weight: 600;
+    font-size: 1.1rem;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.modal-header .btn-close {
+    filter: invert(1) grayscale(100%) brightness(200%);
+    opacity: 0.7;
+}
+
+.modal-header .btn-close:hover {
+    opacity: 1;
+}
+
+.modal-body {
+    padding: 1.25rem;
+}
+
+.modal-footer {
+    border-top: 1px solid var(--border-card);
+    padding: 0.75rem 1.25rem;
+}
